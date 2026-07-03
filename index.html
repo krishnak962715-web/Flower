@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport updated for all mobile sizes (Android & iOS) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Flower Garden for You</title>
+    <style>
+        html, body {
+            overflow: hidden;
+            padding: 0;
+            margin: 0;
+            background-color: #000;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            width: 100%;
+            height: 100%;
+            touch-action: none; /* Prevents mobile browser scrolling, pinch-zoom, and pull-to-refresh */
+            -webkit-user-select: none; /* Prevents text selection on iOS Safari */
+            user-select: none; 
+        }
+        
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- UI LAYER (Visible in Landscape) --- */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Allows clicks to pass through to the canvas */
+            z-index: 10;
+            color: #fff;
+        }
+
+        .top-left {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            opacity: 0.9;
+        }
+
+        /* Left Title */
+        .main-title {
+            position: absolute;
+            top: 50%;
+            left: 12%; 
+            transform: translateY(-50%);
+            text-align: left; 
+            transition: opacity 0.6s ease-out; /* Smooth fade out effect */
+        }
+
+        .main-title .small-text {
+            font-size: 14px;
+            font-weight: 400;
+            opacity: 0.8;
+            letter-spacing: 0.5px;
+        }
+
+        .main-title .gradient-text {
+            font-family: "Georgia", serif;
+            font-size: 5vw;
+            margin-top: 5px;
+            background: linear-gradient(90deg, #ff9a9e 0%, #fecfef 99%, #fecfef 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: inline-block;
+        }
+
+        .bottom-right {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 10px;
+            opacity: 0.4;
+            letter-spacing: 0.5px;
+        }
+
+        @media all and (min-width: 800px) {
+            .main-title .gradient-text {
+                font-size: 50px;
+            }
+        }
+
+        /* --- AESTHETIC ROTATE OVERLAY CSS (For Portrait Mode) --- */
+        .rotate-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #050505;
+            color: #ffffff;
+            z-index: 9999;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-family: "Georgia", serif;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+            font-size: 18px;
+            text-align: center;
+        }
+        
+        .rotate-overlay .icon {
+            font-size: 32px;
+            margin-bottom: 20px;
+            animation: tilt 2s ease-in-out infinite;
+            opacity: 0.8;
+        }
+
+        .rotate-overlay .sub-text {
+            font-size: 11px;
+            letter-spacing: 2px;
+            margin-top: 15px;
+            opacity: 0.5;
+            font-family: sans-serif;
+        }
+
+        @keyframes tilt {
+            0%, 100% { transform: rotate(0deg); }
+            50% { transform: rotate(-90deg); }
+        }
+
+        @media screen and (orientation: portrait) {
+            .rotate-overlay {
+                display: flex;
+            }
+        }
+        /* ------------------------------------ */
+    </style>
+</head>
+<body>
+
+    <!-- AESTHETIC OVERLAY (Shows only in Portrait) -->
+    <div class="rotate-overlay">
+        <div class="icon">↻</div>
+        <div>Rotate Your Phone</div>
+        <div class="sub-text">to start the experience</div>
+    </div>
+
+    <!-- MAIN UI (Shows behind the overlay / visible in landscape) -->
+    <div class="ui-layer">
+        <div class="top-left">🌸 Flower Garden for You</div>
+        
+        <div class="main-title" id="main-title">
+            <div class="small-text">Click Anywhere to</div>
+            <div class="gradient-text">Plant Flowers</div>
+        </div>
+
+        <div class="bottom-right">Made by Krishna</div>
+    </div>
+
+    <!-- CANVAS -->
+    <canvas id="canvas"></canvas>
+
+    <script type="x-shader/x-fragment" id="fragmentShader">
+        #define PI 3.14159265359
+
+        uniform float u_ratio;
+        uniform vec2 u_cursor;
+        uniform float u_stop_time;
+        uniform float u_clean;
+        uniform vec2 u_stop_randomizer;
+
+        uniform sampler2D u_texture;
+        varying vec2 vUv;
+
+        // --------------------------------
+        // 2D noise
+
+        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+        float snoise(vec2 v) {
+            const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+            vec2 i = floor(v + dot(v, C.yy));
+            vec2 x0 = v - i + dot(i, C.xx);
+            vec2 i1;
+            i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+            vec4 x12 = x0.xyxy + C.xxzz;
+            x12.xy -= i1;
+            i = mod289(i);
+            vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+            vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+            m = m*m;
+            m = m*m;
+            vec3 x = 2.0 * fract(p * C.www) - 1.0;
+            vec3 h = abs(x) - 0.5;
+            vec3 ox = floor(x + 0.5);
+            vec3 a0 = x - ox;
+            m *= 1.79284291400159 - 0.85373472095314 * (a0*a0 + h*h);
+            vec3 g;
+            g.x = a0.x * x0.x + h.x * x0.y;
+            g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+            return 130.0 * dot(m, g);
+        }
+
+        float get_flower_shape(vec2 _p, float _pet_n, float _angle, float _outline) {
+            _angle *= 3.;
+
+            _p = vec2(_p.x * cos(_angle) - _p.y * sin(_angle),
+            _p.x * sin(_angle) + _p.y * cos(_angle));
+
+            float a = atan(_p.y, _p.x);
+
+            float flower_sectoral_shape = pow(abs(sin(a * _pet_n)), .4) + .25;
+
+            // Big flower sizes
+            vec2 flower_size_range = vec2(.04, .25);
+            float size = flower_size_range.x + u_stop_randomizer.x * flower_size_range.y;
+
+            float flower_radial_shape = pow(length(_p) / size, 2.);
+            flower_radial_shape -= .1 * sin(8. * a); // add noise
+            flower_radial_shape = max(.1, flower_radial_shape);
+            flower_radial_shape += smoothstep(0., 0.03, -_p.y + .2 * abs(_p.x));
+
+            float grow_time = step(.25, u_stop_time) * pow(u_stop_time, .3);
+            float flower_shape = 1. - smoothstep(0., flower_sectoral_shape, _outline * flower_radial_shape / grow_time);
+
+            flower_shape *= (1. - step(1., grow_time));
+
+            return flower_shape;
+        }
+
+        float get_stem_shape(vec2 _p, vec2 _uv, float _w, float _angle) {
+            _w = max(.004, _w);
+             
+            float x_offset = _p.y * sin(_angle);
+            x_offset *= pow(3. * _uv.y, 2.);
+            _p.x -= x_offset;
+
+            float noise_power = .5;
+            float cursor_horizontal_noise = noise_power * snoise(2. * _uv * u_stop_randomizer.x);
+            cursor_horizontal_noise *= pow(dot(_p.y, _p.y), .6);
+            cursor_horizontal_noise *= pow(dot(_uv.y, _uv.y), .3);
+            _p.x += cursor_horizontal_noise;
+
+            float left = smoothstep(-_w, 0., _p.x);
+            float right = 1. - smoothstep(0., _w, _p.x);
+            float stem_shape = left * right;
+
+            float grow_time = 1. - smoothstep(0., .2, u_stop_time);
+            float stem_top_mask = smoothstep(0., pow(grow_time, .5), .03 -_p.y);
+            stem_shape *= stem_top_mask;
+
+            stem_shape *= (1. - step(.17, u_stop_time));
+
+            return stem_shape;
+        }
+
+        void main() {
+            vec3 base = texture2D(u_texture, vUv).xyz;
+
+            vec2 uv = vUv;
+            uv.x *= u_ratio;
+            vec2 cursor = vUv - u_cursor.xy;
+            cursor.x *= u_ratio;
+            
+            vec3 stem_color = vec3(.1 + u_stop_randomizer.x * .6, .6, .2);
+            
+            vec3 col_yellow = vec3(1.0, 0.9, 0.2);
+            vec3 col_pink   = vec3(1.0, 0.4, 0.7);
+            vec3 col_purple = vec3(0.7, 0.3, 0.9);
+            
+            vec3 flower_color = mix(col_yellow, col_pink, step(0.333, u_stop_randomizer.y));
+            flower_color = mix(flower_color, col_purple, step(0.666, u_stop_randomizer.y));
+
+            float angle = .5 * (u_stop_randomizer.x - .5);
+
+            float stem_shape = get_stem_shape(cursor, uv, .003, angle);
+            stem_shape += get_stem_shape(cursor + vec2(0., .2 + .5 * u_stop_randomizer.x), uv, .003, angle);
+            float stem_mask = 1. - get_stem_shape(cursor, uv, .004, angle);
+            stem_mask -= get_stem_shape(cursor + vec2(0., .2 + .5 * u_stop_randomizer.x), uv, .004, angle);
+
+            // --- WHITE LEAVES / DOTS LOGIC ---
+            vec2 lp = cursor;
+            float lx_offset = lp.y * sin(angle);
+            lx_offset *= pow(3. * uv.y, 2.);
+            lp.x -= lx_offset;
+            float lcursor_horizontal_noise = .5 * snoise(2. * uv * u_stop_randomizer.x);
+            lcursor_horizontal_noise *= pow(dot(lp.y, lp.y), .6);
+            lcursor_horizontal_noise *= pow(dot(uv.y, uv.y), .3);
+            lp.x += lcursor_horizontal_noise;
+            
+            float l1 = 1. - smoothstep(0., 0.005, length(vec2((lp.x - 0.008) * 1.2, lp.y + 0.15)));
+            float l1b = 1. - smoothstep(0., 0.003, length(vec2((lp.x - 0.004) * 1.5, lp.y + 0.16)));
+            float l2 = 1. - smoothstep(0., 0.005, length(vec2((lp.x + 0.008) * 1.2, lp.y + 0.28)));
+            float l2b = 1. - smoothstep(0., 0.003, length(vec2((lp.x + 0.004) * 1.5, lp.y + 0.29)));
+            float l3 = 1. - smoothstep(0., 0.005, length(vec2((lp.x - 0.008) * 1.2, lp.y + 0.45)));
+            float l3b = 1. - smoothstep(0., 0.003, length(vec2((lp.x - 0.004) * 1.5, lp.y + 0.46)));
+            
+            float white_leaves = max(max(l1, l1b), max(max(l2, l2b), max(l3, l3b)));
+            white_leaves *= step(0.15, u_stop_time); 
+            white_leaves *= smoothstep(0.02, 0.1, -lp.y); 
+            float white_leaves_mask = 1. - white_leaves;
+            // ----------------------------------
+
+            float petals_back_number = 1. + floor(u_stop_randomizer.x * 2.);
+            float angle_offset = -(2. * step(0., angle) - 1.) * .1 * u_stop_time;
+            float flower_back_shape = get_flower_shape(cursor, petals_back_number, angle + angle_offset, 1.5);
+            float flower_back_mask = 1. - get_flower_shape(cursor, petals_back_number, angle + angle_offset, 1.6);
+
+            float petals_front_number = 2. + floor(u_stop_randomizer.y * 2.);
+            float flower_front_shape = get_flower_shape(cursor, petals_front_number, angle, 1.);
+            float flower_front_mask = 1. - get_flower_shape(cursor, petals_front_number, angle, .95);
+
+            vec3 color = base;
+            color *= stem_mask;
+            color *= flower_back_mask;
+            color *= flower_front_mask;
+            color *= white_leaves_mask; 
+
+            color += (stem_shape * stem_color);
+            color += (white_leaves * vec3(1.0, 1.0, 1.0)); 
+            color += (flower_back_shape * (flower_color + vec3(0., .3 * u_stop_time, 0.)));
+            color += (flower_front_shape * flower_color);
+
+            color *= 1. - (0.2 * flower_back_shape * flower_front_shape);
+            color *= u_clean;
+
+            gl_FragColor = vec4(color, 1.);
+        }
+    </script>
+
+    <script type="x-shader/x-vertex" id="vertexShader">
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = vec4(position, 1.);
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev/three@0.133.1/build/three.module';
+
+        const canvasEl = document.querySelector('#canvas');
+        const mainTitle = document.getElementById('main-title');
+
+        // Initial pointer state reset so no flower blooms on load
+        const pointer = {
+            x: 0.5, 
+            y: 0.5, 
+            clicked: false, 
+        };
+
+        let basicMaterial, shaderMaterial;
+        let renderer = new THREE.WebGLRenderer({
+            canvas: canvasEl,
+            alpha: true,
+        });
+        
+        // Handles proper scaling across all devices
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        
+        let sceneShader = new THREE.Scene();
+        let sceneBasic = new THREE.Scene();
+        let camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+        let clock = new THREE.Clock();
+
+        let renderTargets = [
+            new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight),
+            new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight),
+        ];
+
+        createPlane();
+        updateSize();
+
+        window.addEventListener('resize', () => {
+            updateSize();
+        });
+
+        render();
+
+        let isTouchScreen = false;
+
+        window.addEventListener('click', e => {
+            if (window.matchMedia("(orientation: portrait)").matches) return; // Block in portrait
+            
+            // Hide the left text on click
+            if (mainTitle) mainTitle.style.opacity = '0';
+
+            if (!isTouchScreen) {
+                let offsetX = (Math.random() - 0.5) * 0.05;
+                let offsetY = (Math.random() - 0.2) * 0.07; 
+                pointer.x = (e.pageX / window.innerWidth) + offsetX;
+                pointer.y = (e.pageY / window.innerHeight) + offsetY;
+                pointer.clicked = true;
+            }
+        });
+        
+        // Prevent default touch behaviors and register touches flawlessly
+        window.addEventListener('touchstart', e => {
+            if (window.matchMedia("(orientation: portrait)").matches) return; // Block in portrait
+            
+            // Hide the left text on touch
+            if (mainTitle) mainTitle.style.opacity = '0';
+
+            isTouchScreen = true;
+            let offsetX = (Math.random() - 0.5) * 0.05;
+            let offsetY = (Math.random() - 0.2) * 0.07;
+            pointer.x = (e.targetTouches[0].pageX / window.innerWidth) + offsetX;
+            pointer.y = (e.targetTouches[0].pageY / window.innerHeight) + offsetY;
+            pointer.clicked = true;
+        }, { passive: false });
+
+        function createPlane() {
+            shaderMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    u_stop_time: { type: 'f', value: 0 },
+                    u_stop_randomizer: {
+                        type: 'v2',
+                        value: new THREE.Vector2(Math.random(), Math.random()),
+                    },
+                    u_cursor: { type: 'v2', value: new THREE.Vector2(pointer.x, pointer.y) },
+                    u_ratio: { type: 'f', value: window.innerWidth / window.innerHeight },
+                    u_texture: { type: 't', value: null },
+                    u_clean: { type: 'f', value: 1 },
+                },
+                vertexShader: document.getElementById('vertexShader').textContent,
+                fragmentShader: document.getElementById('fragmentShader').textContent,
+            });
+            basicMaterial = new THREE.MeshBasicMaterial();
+            const planeGeometry = new THREE.PlaneGeometry(2, 2);
+            const planeBasic = new THREE.Mesh(planeGeometry, basicMaterial);
+            const planeShader = new THREE.Mesh(planeGeometry, shaderMaterial);
+            sceneBasic.add(planeBasic);
+            sceneShader.add(planeShader);
+        }
+
+        function render() {
+            shaderMaterial.uniforms.u_texture.value = renderTargets[0].texture;
+
+            if (pointer.clicked) {
+                shaderMaterial.uniforms.u_cursor.value = new THREE.Vector2(
+                    pointer.x,
+                    1 - pointer.y
+                );
+                shaderMaterial.uniforms.u_stop_randomizer.value = new THREE.Vector2(
+                    Math.random(),
+                    Math.random()
+                );
+                shaderMaterial.uniforms.u_stop_time.value = 0;
+                pointer.clicked = false;
+            }
+            shaderMaterial.uniforms.u_stop_time.value += clock.getDelta();
+
+            renderer.setRenderTarget(renderTargets[1]);
+            renderer.render(sceneShader, camera);
+            basicMaterial.map = renderTargets[1].texture;
+            renderer.setRenderTarget(null);
+            renderer.render(sceneBasic, camera);
+
+            let tmp = renderTargets[0];
+            renderTargets[0] = renderTargets[1];
+            renderTargets[1] = tmp;
+
+            requestAnimationFrame(render);
+        }
+
+        function updateSize() {
+            // Readjusts accurately on any resize (split screen, device rotation, etc.)
+            let width = window.innerWidth;
+            let height = window.innerHeight;
+            
+            shaderMaterial.uniforms.u_ratio.value = width / height;
+            renderer.setSize(width, height);
+            
+            renderTargets[0].setSize(width, height);
+            renderTargets[1].setSize(width, height);
+        }
+    </script>
+</body>
+</html>
